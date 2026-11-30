@@ -4,151 +4,143 @@
 //
 //  Created by Bassem (NextGLabs) on 21/03/2021.
 //
+
 import SwiftUI
-import HealthKit
 
 struct ContentView: View {
     let healthStore = HealthStore()
-    
+
     @State private var valueToAdd: String = ""
     @State private var startDate: Date = Date()
     @State private var alertPresented = false
-    @State private var distance: String = ""
-    
-    @State private var workoutLogMessage: String = ""
-    @State private var authorizationErrorMessage: String = ""
-    
+    @State private var alertTitle = ""
+    @State private var alertMessage = ""
+    @State private var statusMessage = ""
+
     var body: some View {
-        let isDisabled = valueToAdd == ""
-        
-        NavigationView{
-            Form{
-                Section{
+        let isDisabled = valueToAdd.isEmpty
+
+        NavigationStack {
+            Form {
+                Section {
                     TextField("Enter Steps/Distance To Add...", text: $valueToAdd)
                         .keyboardType(.decimalPad)
                     DatePicker("Start Date", selection: $startDate)
                 }
-                
-                Section{
-                    HStack{
+
+                Section {
+                    HStack {
                         Image(systemName: "plus.circle.fill")
-                            .foregroundColor(isDisabled ? .gray : .blue)
-                        Button("ADD STEPS", action: {
-                            logSteps()
-                            
-                            
-                        })
+                            .foregroundStyle(isDisabled ? Color.gray : Color.blue)
+                        Button("ADD STEPS", action: logSteps)
+                            .disabled(isDisabled)
+                    }
+                }
+
+                Section {
+                    HStack {
+                        Image(systemName: "figure.outdoor.cycle.circle.fill")
+                            .foregroundStyle(isDisabled ? Color.gray : Color.blue)
+                        Button("ADD CYCLING") {
+                            logWorkout(type: .outdoorCycling, duration: 120.0)
+                        }
                         .disabled(isDisabled)
-                        .alert(isPresented: $alertPresented, content: {
-                            Alert(title: Text("Success"), message: Text("Successfully added \(valueToAdd) steps to Health data"), dismissButton: .default(Text("Dismiss")))
-                        })
-                        
+                    }
+
+                    HStack {
+                        Image(systemName: "figure.run.circle.fill")
+                            .foregroundStyle(isDisabled ? Color.gray : Color.blue)
+                        Button("ADD RUNNING") {
+                            logWorkout(type: .outdoorRunning, duration: 90.0)
+                        }
+                        .disabled(isDisabled)
                     }
                 }
-                
-                
-                
-                HStack{
-                    Image(systemName: "figure.outdoor.cycle.circle.fill")
-                        .foregroundColor(isDisabled ? .gray : .blue)
-                    Button("ADD CYCLING", action: {
-                        logWorkout(type: .outdoorCycling, duration: 120.0)
-                    })
-                    .disabled(isDisabled)
-                    .alert(isPresented: $alertPresented, content: {
-                        Alert(title: Text("Success"), message: Text(workoutLogMessage), dismissButton: .default(Text("Dismiss")))
-                    })
-                    
-                }
-                
-                HStack{
-                    Image(systemName: "figure.run.circle.fill")
-                        .foregroundColor(isDisabled ? .gray : .blue)
-                    Button("ADD RUNNING", action: {
-                        logWorkout(type: .outdoorRunning, duration: 90.0)
-                    })
-                    .disabled(isDisabled)
-                    .alert(isPresented: $alertPresented, content: {
-                        Alert(title: Text("Success"), message: Text(workoutLogMessage), dismissButton: .default(Text("Dismiss")))
-                    })
-                    
-                }
-                
-                
-                if !authorizationErrorMessage.isEmpty {
+
+                if !statusMessage.isEmpty {
                     Section {
-                        // Status Message
-                        Text(workoutLogMessage)
-                            .foregroundColor(workoutLogMessage.contains("Error") ? .red : .green)
+                        Text(statusMessage)
+                            .foregroundStyle(statusMessage.contains("Error") ? Color.red : Color.green)
                     }
                 }
-                
             }
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .center)
-        }
-        .navigationBarTitle(Text("StepsWrite"))
-        .onAppear {
-            // Request HealthKit authorization when view appears
-            requestHealthKitAuthorization()
-        }
-    }
-    
-    private func requestHealthKitAuthorization() {
-        healthStore.requestAuthorization { (success, error) in
-            DispatchQueue.main.async {
-                if !success {
-                    self.authorizationErrorMessage = "Authorization Failed: \(error?.localizedDescription ?? "Unknown error")"
-                }
+            .navigationTitle("StepsWrite")
+            .alert(alertTitle, isPresented: $alertPresented) {
+                Button("Dismiss", role: .cancel) {}
+            } message: {
+                Text(alertMessage)
             }
         }
+        .task {
+            await requestHealthKitAuthorization()
+        }
     }
-    
+
+    private func requestHealthKitAuthorization() async {
+        do {
+            try await healthStore.requestAuthorization()
+        } catch {
+            statusMessage = "Error: Authorization failed: \(error.localizedDescription)"
+        }
+    }
+
     private func logSteps() {
-        // Validate inputs
         guard let stepsValue = Double(valueToAdd) else {
-            workoutLogMessage = "Error: Invalid input"
+            statusMessage = "Error: Invalid input"
             return
         }
-        
-        self.alertPresented.toggle()
-        
-        // Log the steps
-        healthStore.writeSteps(startDate: startDate, stepsToAdd: stepsValue)
-        
-        // Update feedback message
-        workoutLogMessage = "Steps logged successfully: \(valueToAdd) steps."
-        
-        // Clear inputs after logging
-        valueToAdd = ""
-    }
-    
-    
-    private func logWorkout(type: WorkoutType, duration: Double) {
-        // Validate inputs
-        guard let distanceValue = Double(valueToAdd) else {
-            workoutLogMessage = "Error: Invalid input"
-            return
-        }
-        self.alertPresented.toggle()
-        
+
+        let stepsText = valueToAdd
+        let start = startDate
         Task {
             do {
-                try await healthStore.addWorkout(type: type, date: startDate, distance: distanceValue, duration: duration)
-                workoutLogMessage = "\(type) Workout logged successfully: \(distanceValue) km in \(duration) minutes."
-                
+                try await healthStore.writeSteps(startDate: start, stepsToAdd: stepsValue)
+                statusMessage = "Steps logged successfully: \(stepsText) steps."
+                presentAlert(
+                    title: "Success",
+                    message: "Successfully added \(stepsText) steps to Health data"
+                )
+                valueToAdd = ""
             } catch {
-                workoutLogMessage = error.localizedDescription
+                statusMessage = "Error: \(error.localizedDescription)"
+                presentAlert(title: "Error", message: error.localizedDescription)
             }
         }
-        
-        valueToAdd = ""
+    }
+
+    private func logWorkout(type: WorkoutType, duration: Double) {
+        guard let distanceValue = Double(valueToAdd) else {
+            statusMessage = "Error: Invalid input"
+            return
+        }
+
+        let start = startDate
+        Task {
+            do {
+                try await healthStore.addWorkout(
+                    type: type,
+                    date: start,
+                    distance: distanceValue,
+                    duration: duration
+                )
+                let message = "\(type) workout logged successfully: \(distanceValue) km in \(duration) minutes."
+                statusMessage = message
+                presentAlert(title: "Success", message: message)
+                valueToAdd = ""
+            } catch {
+                statusMessage = "Error: \(error.localizedDescription)"
+                presentAlert(title: "Error", message: error.localizedDescription)
+            }
+        }
+    }
+
+    private func presentAlert(title: String, message: String) {
+        alertTitle = title
+        alertMessage = message
+        alertPresented = true
     }
 }
 
-
-
-struct ContentView_Previews: PreviewProvider {
-    static var previews: some View {
-        ContentView()
-    }
+#Preview {
+    ContentView()
 }

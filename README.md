@@ -4,7 +4,7 @@ A simple SwiftUI app that allows to write HealthKit data (steps count), avoiding
 
 ## Getting Started
 
-This project was built with Xcode 12.4 & SwiftUI. To get started, clone this repository and open it with Xcode. Then, build and run in the simulator or on a real device (certificate must be trusted first on your iPhone's settings).
+This project targets iOS 27 with SwiftUI. Open it in Xcode 27 or later, then build and run on a device or simulator. Trust the developer certificate in Settings before the first launch on a device.
 
 To add steps, type the number you'd like to add, then select a start date and end date. Finally, press the "Add Steps" button. This will transfer the amount of steps to Apple Health app.
 
